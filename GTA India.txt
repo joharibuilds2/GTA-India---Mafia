@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GTA India - Mafia</title>
+<style>
+body{margin:0;background:#000;color:#fff;font-family:Arial;overflow:hidden}
+#hud{position:fixed;top:10px;right:15px;text-align:right;font-weight:bold;z-index:5;text-shadow:2px 2px #000}
+#stars{color:#f5c518;font-size:28px}#money{color:#7CFC00;font-size:22px}
+#rank{color:#ff3b3b;font-size:20px}
+#missionBox{position:fixed;left:15px;top:10px;background:rgba(0,0,0,.8);padding:14px;border-left:6px solid red;max-width:340px;z-index:5;border-radius:8px}
+#talk{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);padding:10px 18px;border-radius:20px;z-index:5;text-align:center}
+button{background:red;color:#fff;border:0;padding:9px 14px;font-weight:bold;cursor:pointer;border-radius:6px;margin:3px}
+#list{max-height:170px;overflow:auto;font-size:13px}#list p{cursor:pointer;margin:6px 0}
+canvas{display:block}
+</style></head><body>
+
+<div id="missionBox">
+<h2 style="margin:0;font-size:34px">GTA <span style="color:red">INDIA</span></h2>
+<p style="color:red;margin:4px 0;font-weight:bold">MAFIA EDITION - DON BANNA HAI</p><hr>
+<b id="mTitle"></b><p id="mText"></p>
+<button onclick="nextMission()">Next Mission</button>
+<button onclick="showAll()">All 200 Mafia Missions</button>
+<div id="list"></div>
+</div>
+
+<div id="hud">
+<div id="stars">☆☆☆☆☆</div>
+<div id="rank">Rank: Chhota Bhai</div>
+<div id="money">₹ 500</div>
+<div>Health: <span id="hp">100</span> | Respect: <span id="respect">0</span></div>
+<div id="mode">On Foot</div>
+<div id="policeText" style="color:red"></div>
+</div>
+
+<div id="talk">WASD Move | Shift Run | F Vehicle | E Mission | Space Punch / Darao</div>
+<canvas id="game"></canvas>
+
+<script>
+const c=document.getElementById('game'),x=c.getContext('2d');
+c.width=innerWidth;c.height=innerHeight;
+let p={x:500,y:400,vx:0,vy:0,inCar:false,hp:100};
+let keys={},money=500,respect=0,current=0,wanted=0,wantedTimer=0;
+
+const places=["Don Ka Adda","Delhi Station","Sadar Bazaar","India Gate","Dhaba","Chai Stall","Bus Stand","Sabzi Mandi","Old Haveli","Cricket Ground","Cinema Hall","Petrol Pump","Auto Stand","Mobile Market","Lake","Temple","School","Hospital","Park","Garage"];
+const mafiaTasks=[
+"Don ka parcel chupke se pahunchao, police se bacho",
+"hafta vasooli karo, jo na de usko Space se darao",
+"rival gang ke laal bande ko mukka maar ke bhagao",
+"gaadi utha ke Garage tak le jao",
+"police ko chakma deke marker tak pahuncho",
+"mukhbir ka pata lagao, NPC se baat karo",
+"bazaar me apna naam chalao, 3 logo ko darao",
+"train se aaya samaan station se nikalo",
+"rival gang ki dukaan pe kabza karo",
+"5 star police se bach ke Don Ke Adda pahuncho"
+];
+const ranks=["Chhota Bhai","Gunda","Bhai","Bada Bhai","Don Ka Right Hand","DON"];
+
+let missions=[];
+for(let i=0;i<200;i++){
+  let rank=ranks[Math.min(5,Math.floor(i/35))];
+  missions.push({
+    title:"Mission "+(i+1)+" ["+rank+"]: "+places[i%20],
+    text:places[i%20]+" jao aur "+mafiaTasks[Math.floor(i/20)%10]+".",
+    reward:1000+(i%10)*500+Math.floor(i/35)*1000,
+    x:250+Math.random()*1700,y:250+Math.random()*1200
+  });
+}
+function show(){mTitle.textContent=missions[current].title;mText.textContent=missions[current].text+" Reward ₹"+missions[current].reward;}
+function nextMission(){current=(current+1)%200;show();}
+function showAll(){list.innerHTML=missions.map((m,i)=>`<p onclick="current=${i};show()">${m.title} - ₹${m.reward}</p>`).join('');}
+show();
+
+function updateRank(){
+  let r=ranks[Math.min(5,Math.floor(respect/100))];
+  rank.textContent="Rank: "+r;
+  document.getElementById('respect').textContent=respect;
+}
+function addWanted(n,msg){
+  wanted=Math.min(5,wanted+n);wantedTimer=0;
+  stars.textContent="★".repeat(wanted)+"☆".repeat(5-wanted);
+  policeText.textContent=wanted>0?"POLICE IS CHASING YOU!":"";
+  talk.textContent=msg;spawnPolice();
+}
+
+let buildings=[];
+for(let i=0;i<130;i++)buildings.push({x:Math.random()*2100,y:Math.random()*1500,w:90+Math.random()*100,h:70+Math.random()*80,col:i%20==0?'#111':['#d9a066','#e8c39e','#f4a261','#a8dadc'][i%4],name:places[i%20]});
+
+let npcs=[];
+const talks=["Bhai, hafta de dunga kal!","Don bhai aa gaye!","Mujhe mat maro bhai!","Rival gang udhar hai bhai","Police aa rahi hai, bhago!","Aapka naam chalta hai bazaar me"];
+for(let i=0;i<60;i++)npcs.push({x:Math.random()*2000,y:Math.random()*1400,vx:(Math.random()-.5)*1.6,vy:(Math.random()-.5)*1.6,col:['orange','green','purple','pink','brown'][i%5],talk:talks[i%talks.length]});
+
+// Rival gang - laal wale, ye tujhe marenge
+let rivals=[];
+for(let i=0;i<25;i++)rivals.push({x:Math.random()*2000,y:Math.random()*1400,vx:0,vy:0,hp:3});
+
+let vehicles=[];
+const vtypes=[["CAR","#e63946",80,38],["BUS","#2a9d8f",120,44],["BIKE","#111",46,20],["SCOOTY","#ff8fab",44,20],["AUTO","#ffcc00",64,34],["TRUCK","#6a4c93",110,42]];
+for(let i=0;i<45;i++){let v=vtypes[i%6];vehicles.push({x:Math.random()*2100,y:Math.floor(Math.random()*8)*190,vx:2+Math.random()*3,name:v[0],col:v[1],w:v[2],h:v[3],hit:false});}
+
+let police=[];
+function spawnPolice(){while(police.length<wanted*2)police.push({x:p.x+(Math.random()<.5?-520:520),y:p.y+(Math.random()<.5?-420:420),car:Math.random()<.5});}
+let train={x:-600,y:760,vx:7};
+
+addEventListener('keydown',e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key.toLowerCase()=='f'){p.inCar=!p.inCar;mode.textContent=p.inCar?"In Vehicle":"On Foot";}
+  if(e.key==' '){
+    npcs.forEach(n=>{if(Math.hypot(p.x-n.x,p.y-n.y)<65){n.vx*=-4;n.vy*=-4;respect+=5;updateRank();addWanted(1,"Dukandar: Don bhai, hafta le lo! Police aa gayi!");}});
+    rivals.forEach(r=>{if(Math.hypot(p.x-r.x,p.y-r.y)<70){r.hp--;r.x+=(r.x-p.x);r.y+=(r.y-p.y);respect+=15;updateRank();talk.textContent="Rival gang wala gira! Respect +15";if(r.hp<=0){r.x=Math.random()*2000;r.y=Math.random()*1400;r.hp=3;money+=500;document.getElementById('money').textContent="₹ "+money;}}});
+  }
+  if(e.key.toLowerCase()=='e'){
+    let m=missions[current];
+    if(Math.hypot(p.x-m.x,p.y-m.y)<90){
+      money+=m.reward;respect+=20;updateRank();
+      document.getElementById('money').textContent="₹ "+money;
+      alert("Mafia Mission Complete! +₹"+m.reward+" Respect +20");
+      addWanted(1,"Kaam ho gaya, par police ko khabar mil gayi!");
+      nextMission();
+    }else alert("Yellow marker ke paas jao pehle.");
+  }
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+function draw(){
+  let acc=p.inCar?.5:.38;
+  if(keys['w'])p.vy-=acc;if(keys['s'])p.vy+=acc;if(keys['a'])p.vx-=acc;if(keys['d'])p.vx+=acc;
+  p.vx*=.88;p.vy*=.88;
+  p.x+=p.vx*(keys['shift']?1.7:1);p.y+=p.vy*(keys['shift']?1.7:1);
+  buildings.forEach(b=>{if(p.x>b.x&&p.x<b.x+b.w&&p.y>b.y&&p.y<b.y+b.h){p.x-=p.vx*2;p.y-=p.vy*2;p.vx=0;p.vy=0;}});
+
+  if(wanted>0){wantedTimer++;if(wantedTimer>900){wanted--;wantedTimer=0;stars.textContent="★".repeat(wanted)+"☆".repeat(5-wanted);policeText.textContent=wanted>0?"POLICE IS CHASING YOU!":"Police ne peecha chhoda";if(wanted==0)police=[];}}
+
+  let camX=p.x-c.width/2,camY=p.y-c.height/2;
+  x.fillStyle='#2f5d34';x.fillRect(0,0,c.width,c.height);
+  x.strokeStyle='#222';x.lineWidth=72;
+  for(let i=0;i<11;i++){x.beginPath();x.moveTo(i*220-camX,0);x.lineTo(i*220-camX,c.height);x.stroke();x.beginPath();x.moveTo(0,i*190-camY);x.lineTo(c.width,i*190-camY);x.stroke();}
+  x.strokeStyle='#fff';x.lineWidth=3;x.setLineDash([22,22]);
+  for(let i=0;i<11;i++){x.beginPath();x.moveTo(i*220-camX,0);x.lineTo(i*220-camX,c.height);x.stroke();}
+  x.setLineDash([]);
+
+  x.strokeStyle='#777';x.lineWidth=8;x.beginPath();x.moveTo(0,760-camY);x.lineTo(c.width,760-camY);x.stroke();
+  train.x+=train.vx;if(train.x>2600)train.x=-700;
+  x.fillStyle='#b91c1c';x.fillRect(train.x-camX,735-camY,520,50);
+  x.fillStyle='#fff';x.font='bold 20px Arial';x.fillText('INDIAN RAILWAYS',train.x-camX+130,768-camY);
+
+  buildings.forEach(b=>{
+    x.fillStyle=b.col;x.fillRect(b.x-camX,b.y-camY,b.w,b.h);
+    x.fillStyle=b.name=="Don Ka Adda"?'red':'#8b0000';x.fillRect(b.x-camX,b.y-camY,b.w,16);
+    x.fillStyle=b.col=='#111'?'#fff':'#000';x.font='bold 12px Arial';x.fillText(b.name,b.x-camX+6,b.y-camY+36);
+  });
+
+  vehicles.forEach(v=>{
+    v.x+=v.vx;if(v.x>2200){v.x=-150;v.hit=false;}
+    if(Math.hypot(p.x-v.x,p.y-v.y)<55){
+      if(!p.inCar){p.hp=Math.max(0,p.hp-1);hp.textContent=p.hp;}
+      if(p.inCar&&!v.hit){v.hit=true;addWanted(1,"Gaadi thok di! Police peeche!");}
+    }
+    x.fillStyle=v.col;x.fillRect(v.x-camX,v.y-camY,v.w,v.h);
+    x.fillStyle='#fff';x.font='bold 12px Arial';x.fillText(v.name,v.x-camX+8,v.y-camY+22);
+  });
+
+  npcs.forEach(n=>{
+    n.x+=n.vx;n.y+=n.vy;
+    if(Math.random()<.01){n.vx=(Math.random()-.5)*2;n.vy=(Math.random()-.5)*2;}
+    if(Math.hypot(p.x-n.x,p.y-n.y)<75&&wanted==0)talk.textContent="NPC: "+n.talk;
+    x.fillStyle=n.col;x.beginPath();x.arc(n.x-camX,n.y-camY,14,0,7);x.fill();
+    x.fillStyle='#f1c27d';x.beginPath();x.arc(n.x-camX,n.y-camY-17,9,0,7);x.fill();
+  });
+
+  // Rival gang chase karegi paas aane pe
+  rivals.forEach(r=>{
+    let dx=p.x-r.x,dy=p.y-r.y,d=Math.hypot(dx,dy)||1;
+    if(d<260){r.x+=dx/d*2.2;r.y+=dy/d*2.2;if(d<45){p.hp=Math.max(0,p.hp-.4);hp.textContent=Math.floor(p.hp);talk.textContent="Rival Gang: Ye hamara ilaaka hai!";}}
+    x.fillStyle='red';x.beginPath();x.arc(r.x-camX,r.y-camY,15,0,7);x.fill();
+    x.fillStyle='#000';x.beginPath();x.arc(r.x-camX,r.y-camY-18,10,0,7);x.fill();
+    x.fillStyle='#fff';x.font='bold 9px Arial';x.fillText('GANG',r.x-camX-16,r.y-camY+4);
+  });
+
+  police.forEach(pol=>{
+    let dx=p.x-pol.x,dy=p.y-pol.y,d=Math.hypot(dx,dy)||1;
+    let sp=pol.car?3.6+wanted*.5:2.4+wanted*.4;
+    pol.x+=dx/d*sp;pol.y+=dy/d*sp;
+    if(d<42){
+      money=Math.max(0,money-1000);document.getElementById('money').textContent="₹ "+money;
+      alert("BUSTED! Police ne Don ko pakda. ₹1000 fine.");
+      wanted=0;police=[];stars.textContent="☆☆☆☆☆";policeText.textContent="";p.x=500;p.y=400;
+    }
+    if(pol.car){
+      x.fillStyle='#fff';x.fillRect(pol.x-camX-42,pol.y-camY-20,84,40);
+      x.fillStyle='#1d4ed8';x.fillRect(pol.x-camX-42,pol.y-camY-6,84,12);
+      x.fillStyle=Date.now()%400<200?'red':'blue';x.beginPath();x.arc(pol.x-camX,pol.y-camY-24,8,0,7);x.fill();
+      x.fillStyle='#000';x.font='bold 12px Arial';x.fillText('POLICE',pol.x-camX-24,pol.y-camY+4);
+    }else{
+      x.fillStyle='#8b7355';x.beginPath();x.arc(pol.x-camX,pol.y-camY,15,0,7);x.fill();
+      x.fillStyle='#1d4ed8';x.beginPath();x.arc(pol.x-camX,pol.y-camY-18,10,0,7);x.fill();
+    }
+  });
+
+  let m=missions[current];
+  x.fillStyle='yellow';x.beginPath();x.arc(m.x-camX,m.y-camY,24,0,7);x.fill();
+  x.fillStyle='#000';x.font='bold 24px Arial';x.fillText('!',m.x-camX-4,m.y-camY+8);
+
+  if(p.inCar){
+    x.fillStyle='#000';x.fillRect(c.width/2-40,c.height/2-20,80,40);
+    x.fillStyle='#f5c518';x.font='bold 13px Arial';x.fillText('DON CAR',c.width/2-28,c.height/2+5);
+  }else{
+    x.fillStyle='#000';x.beginPath();x.arc(c.width/2,c.height/2,17,0,7);x.fill();
+    x.fillStyle='#f1c27d';x.beginPath();x.arc(c.width/2,c.height/2-20,11,0,7);x.fill();
+    x.fillStyle='red';x.fillRect(c.width/2-12,c.height/2-32,24,6);
+  }
+
+  x.fillStyle='rgba(0,0,0,.85)';x.fillRect(15,c.height-170,155,155);
+  x.strokeStyle='red';x.strokeRect(15,c.height-170,155,155);
+  x.fillStyle='yellow';x.fillRect(15+m.x/14,c.height-170+m.y/10,7,7);
+  x.fillStyle='#fff';x.fillRect(15+p.x/14,c.height-170+p.y/10,7,7);
+  police.forEach(pol=>{x.fillStyle='blue';x.fillRect(15+pol.x/14,c.height-170+pol.y/10,7,7);});
+  rivals.forEach(r=>{x.fillStyle='red';x.fillRect(15+r.x/14,c.height-170+r.y/10,5,5);});
+  x.fillStyle='#fff';x.font='12px Arial';x.fillText('MAP',22,c.height-150);
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body></html>
